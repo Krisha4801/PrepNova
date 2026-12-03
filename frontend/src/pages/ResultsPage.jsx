@@ -22,7 +22,7 @@ import {
   Check
 } from 'lucide-react';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
-import { getInterviewReportApi, retryInterviewReportApi, getStoredToken } from '../lib/api';
+import { API_ENDPOINTS, getInterviewReportApi, retryInterviewReportApi, getStoredToken } from '../lib/api';
 
 export default function ResultsPage() {
   const navigate = useNavigate();
@@ -177,24 +177,40 @@ export default function ResultsPage() {
     return 'Incomplete Assessment';
   };
 
+  const escapeHtml = (value) =>
+    String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const triggerHtmlDownload = (blobOrHtml) => {
+    const blob =
+      blobOrHtml instanceof Blob
+        ? blobOrHtml
+        : new Blob([blobOrHtml], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `PrepNova_Report_${role.replace(/\s+/g, '_')}_${Date.now()}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const handleDownloadReport = async () => {
     if (sessionId && sessionId !== 'session-completed') {
       const token = getStoredToken();
-      const pdfUrl = `http://localhost:5000/api/interview/${encodeURIComponent(sessionId)}/pdf`;
+      const pdfUrl = API_ENDPOINTS.INTERVIEW_PDF(sessionId);
       try {
         const resp = await fetch(pdfUrl, {
           headers: { ...(token && { Authorization: `Bearer ${token}` }) }
         });
         if (resp.ok) {
           const blob = await resp.blob();
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `PrepNova_Report_${role.replace(/\s+/g, '_')}_${Date.now()}.html`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
+          triggerHtmlDownload(blob);
           return;
         }
       } catch (e) {
@@ -202,32 +218,64 @@ export default function ResultsPage() {
       }
     }
 
-    const content = `PrepNova Mock Interview Report
-Role: ${role}
-Difficulty: ${difficulty}
-Overall Score: ${overallScore}% (${getRatingLabel(overallScore)})
-Duration: ${durationText}
-Questions Completed: ${questionsCount}/${totalQuestions}
-
-Category Scores:
-- Correctness: ${Math.round((categoryScores.correctness || 8) * 10)}%
-- Clarity: ${Math.round((categoryScores.clarity || 8) * 10)}%
-- Technical Depth: ${Math.round((categoryScores.depth || 8) * 10)}%
-- Relevance: ${Math.round((categoryScores.relevance || 8) * 10)}%
-- Completeness: ${Math.round((categoryScores.completeness || 8) * 10)}%
-
-Preparation Plan:
-${preparationPlan.map((p, i) => `${i + 1}. ${p}`).join('\n')}
-`;
-    const blob = new Blob([content], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `PrepNova_Report_${role.replace(/\s+/g, '_')}_${Date.now()}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const htmlFallback = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PrepNova Performance Report - ${escapeHtml(role)}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1e293b; padding: 36px; max-width: 800px; margin: 0 auto; line-height: 1.5; }
+    .header { border-bottom: 2px solid #4f46e5; padding-bottom: 16px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    .title { color: #4f46e5; font-size: 24px; font-weight: 700; margin: 0; }
+    .badge { display: inline-block; padding: 4px 12px; border-radius: 9999px; background: #e0e7ff; color: #3730a3; font-weight: 600; font-size: 13px; text-transform: uppercase; }
+    .score-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin-bottom: 24px; text-align: center; }
+    .score-val { font-size: 40px; font-weight: 800; color: #4f46e5; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+    .card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; }
+    .card h4 { margin-top: 0; margin-bottom: 8px; color: #0f172a; }
+    .card ul, .card ol { margin: 0; padding-left: 20px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1 class="title">PrepNova Mock Interview Performance Report</h1>
+      <p style="margin: 4px 0 0 0; color: #64748b;">Target Role: ${escapeHtml(role)} | Questions Completed: ${escapeHtml(questionsCount)}/${escapeHtml(totalQuestions)} | Duration: ${escapeHtml(durationText)}</p>
+    </div>
+    <span class="badge">${escapeHtml(difficulty)}</span>
+  </div>
+  <div class="score-card">
+    <div class="score-val">${escapeHtml(overallScore)}%</div>
+    <div style="font-weight: 600; color: #334155; margin-top: 4px;">${escapeHtml(getRatingLabel(overallScore))}</div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h4>Category Scores</h4>
+      <ul>
+        <li>Correctness: ${Math.round((categoryScores.correctness || 0) * 10)}%</li>
+        <li>Clarity: ${Math.round((categoryScores.clarity || 0) * 10)}%</li>
+        <li>Technical Depth: ${Math.round((categoryScores.depth || 0) * 10)}%</li>
+        <li>Relevance: ${Math.round((categoryScores.relevance || 0) * 10)}%</li>
+        <li>Completeness: ${Math.round((categoryScores.completeness || 0) * 10)}%</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Key Strengths</h4>
+      <ul>${strengths.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>
+    </div>
+  </div>
+  <div class="card" style="margin-bottom: 16px;">
+    <h4>Areas for Improvement</h4>
+    <ul>${weaknesses.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>
+  </div>
+  <div class="card">
+    <h4>Preparation Plan</h4>
+    <ol>${preparationPlan.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ol>
+  </div>
+  <script>window.onload = function() { window.print(); };</script>
+</body>
+</html>`;
+    triggerHtmlDownload(htmlFallback);
   };
 
   const isEvaluationFailed = report?.reportStatus === 'failed' || report?.status === 'evaluation_failed';

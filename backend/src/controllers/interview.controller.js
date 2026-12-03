@@ -1729,6 +1729,15 @@ exports.getDashboardAnalytics = async (req, res, next) => {
   }
 };
 
+function escapeReportHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 /**
  * DOWNLOAD PDF / PRINTABLE REPORT
  * Generates clean, branded HTML/PDF transcript with score metrics.
@@ -1750,13 +1759,19 @@ exports.downloadPdfReport = async (req, res, next) => {
 
     const report = session.finalReport || {};
     const candidateName = req.user.name || "Candidate";
+    const roleLabel = session.role || "Software Engineer";
+    const difficultyLabel = String(session.difficulty || "beginner").toUpperCase();
+    const modeLabel = String(session.mode || "role").toUpperCase();
+    const questions = Array.isArray(session.questions) ? session.questions : [];
+    const answers = Array.isArray(session.answers) ? session.answers : [];
+    const evaluations = Array.isArray(session.evaluations) ? session.evaluations : [];
 
     const htmlContent = `
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>PrepNova Performance Report - ${session.role}</title>
+  <title>PrepNova Performance Report - ${escapeReportHtml(roleLabel)}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1e293b; padding: 36px; max-width: 800px; margin: 0 auto; line-height: 1.5; }
     .header { border-bottom: 2px solid #4f46e5; padding-bottom: 16px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; }
@@ -1778,48 +1793,48 @@ exports.downloadPdfReport = async (req, res, next) => {
   <div class="header">
     <div>
       <h1 class="title">PrepNova Mock Interview Performance Report</h1>
-      <p style="margin: 4px 0 0 0; color: #64748b;">Candidate: ${candidateName} | Target Role: ${session.role}</p>
+      <p style="margin: 4px 0 0 0; color: #64748b;">Candidate: ${escapeReportHtml(candidateName)} | Target Role: ${escapeReportHtml(roleLabel)}</p>
     </div>
     <div>
-      <span class="badge">${session.difficulty.toUpperCase()} • ${session.mode.toUpperCase()}</span>
+      <span class="badge">${escapeReportHtml(difficultyLabel)} • ${escapeReportHtml(modeLabel)}</span>
     </div>
   </div>
 
 
   <div class="score-card">
     <div class="score-val">${report.finalScore || 0} / 10</div>
-    <div style="font-weight: 600; color: #334155; margin-top: 4px;">${report.rating || "Interview Assessment"}</div>
-    <p style="color: #64748b; font-size: 14px; margin: 8px 0 0 0;">${report.feedback || ""}</p>
+    <div style="font-weight: 600; color: #334155; margin-top: 4px;">${escapeReportHtml(report.rating || "Interview Assessment")}</div>
+    <p style="color: #64748b; font-size: 14px; margin: 8px 0 0 0;">${escapeReportHtml(report.feedback || "")}</p>
   </div>
 
   <div class="grid">
     <div class="card">
       <h4 style="color: #16a34a;">Key Strengths</h4>
       <ul>
-        ${(report.strengths || []).map((s) => `<li>${s}</li>`).join("") || "<li>Demonstrated foundational understanding</li>"}
+        ${(report.strengths || []).map((s) => `<li>${escapeReportHtml(s)}</li>`).join("") || "<li>Demonstrated foundational understanding</li>"}
       </ul>
     </div>
     <div class="card">
       <h4 style="color: #ea580c;">Focus Areas for Improvement</h4>
       <ul>
-        ${(report.areasOfImprovement || []).map((a) => `<li>${a}</li>`).join("") || "<li>Structure technical answers with practical trade-offs</li>"}
+        ${(report.areasOfImprovement || []).map((a) => `<li>${escapeReportHtml(a)}</li>`).join("") || "<li>Structure technical answers with practical trade-offs</li>"}
       </ul>
     </div>
   </div>
 
   <h3>Interview Transcript & Question Breakdown</h3>
-  ${session.questions.map((q, idx) => `
+  ${questions.map((q, idx) => `
     <div class="question-block">
-      <div class="q-title">Q${idx + 1} (${q.category}): ${q.question}</div>
-      <div class="q-answer"><strong>Candidate Answer:</strong> ${session.answers[idx]?.answer || (session.answers[idx]?.isSkipped ? "[Skipped]" : "No response")}</div>
+      <div class="q-title">Q${idx + 1} (${escapeReportHtml(q?.category || "General")}): ${escapeReportHtml(q?.question || "")}</div>
+      <div class="q-answer"><strong>Candidate Answer:</strong> ${escapeReportHtml(answers[idx]?.answer || (answers[idx]?.isSkipped ? "[Skipped]" : "No response"))}</div>
       <div class="q-eval">
-        <strong>Score:</strong> ${session.evaluations[idx]?.score || 0}/10 | <strong>Feedback:</strong> ${session.evaluations[idx]?.feedback || "Evaluated."}
+        <strong>Score:</strong> ${evaluations[idx]?.score || 0}/10 | <strong>Feedback:</strong> ${escapeReportHtml(evaluations[idx]?.feedback || "Evaluated.")}
       </div>
     </div>
   `).join("")}
 
   <div style="text-align: center; margin-top: 36px; font-size: 12px; color: #94a3b8;">
-    Generated by PrepNova RAG-Based Adaptive Mock Interview Platform • ${new Date().toLocaleDateString()}
+    Generated by PrepNova RAG-Based Adaptive Mock Interview Platform • ${escapeReportHtml(new Date().toLocaleDateString())}
   </div>
   <script>
     window.onload = function() {
