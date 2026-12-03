@@ -1,6 +1,6 @@
 # PrepNova deployment on Vercel
 
-This guide covers the current target architecture: the React/Vite frontend and Express API are separate Vercel projects from this repository; the FastAPI AI service will run on AWS. Deploy the backend first, then configure and deploy the frontend with its API URL.
+This guide covers the current target architecture: the React/Vite frontend and Express API are separate Vercel projects from this repository; the FastAPI AI service runs on AWS EC2 behind HTTPS. Deploy the backend first, then configure and deploy the frontend with its API URL.
 
 ## Vercel projects
 
@@ -23,8 +23,8 @@ Set these in the **backend Vercel project** for Preview and Production as needed
 | `JWT_SECRET` | Long random secret for application tokens. |
 | `JWT_EXPIRES_IN` | Token lifetime, for example `7d`. |
 | `FRONTEND_URL` | Exact deployed frontend origin, such as `https://<frontend-project>.vercel.app`; comma-separate any explicitly allowed origins. |
-| `AI_SERVICE_URL` | HTTPS base URL for the AWS FastAPI service; add after the teammate provides it. |
-| `AI_SERVICE_API_KEY` | Optional shared service key; if used, configure the same key in AWS. |
+| `AI_SERVICE_URL` | HTTPS base URL for the AWS FastAPI service: `https://ai-prepnova.duckdns.org`. |
+| `AI_SERVICE_API_KEY` | Shared random secret; set the same value in the backend and `AIService/.env`. |
 | `AI_SERVICE_TIMEOUT_MS` | Backend timeout for calls to the AI service; currently defaults to 30000 ms. |
 | `DEEPGRAM_API_KEY` | Required for voice interview token generation. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google OAuth credentials and callback. Set the callback to `https://<backend-project>.vercel.app/api/auth/oauth/google/callback` and add it to the Google OAuth client. |
@@ -39,7 +39,7 @@ VITE_API_URL=https://<backend-project>.vercel.app
 
 Do not include a trailing slash. Redeploy the frontend after changing this variable. Add secrets through Vercel project settings; do not commit them to `.env` files.
 
-When the AWS service is ready, set `AI_SERVICE_URL` in the backend project and configure the shared key on both services if authentication is enabled. Until then, backend routes that need AI extraction, interview generation, or RAG cannot complete their AI work.
+Set `AI_SERVICE_URL` and `AI_SERVICE_API_KEY` in the backend Vercel project. Ensure `AI_SERVICE_API_KEY` matches the value in `AIService/.env`, then redeploy the backend. The AI service health endpoint is `https://ai-prepnova.duckdns.org/health`.
 
 ## Deployment order and smoke checks
 
@@ -47,7 +47,7 @@ When the AWS service is ready, set `AI_SERVICE_URL` in the backend project and c
 2. Deploy it and open `https://<backend-project>.vercel.app/health`. It should return status `ok` and database `connected`.
 3. Set `FRONTEND_URL` to the frontend’s exact production origin. Update the Google OAuth redirect URI if OAuth is enabled.
 4. Create the frontend Vercel project with root directory `frontend`, set `VITE_API_URL` to the backend origin, and deploy.
-5. Check registration/login and browser console/network errors. After AWS publishes the AI URL, set `AI_SERVICE_URL` and verify resume/JD extraction and interview generation end to end.
+5. Check registration/login and browser console/network errors. Set the AWS AI service URL and matching shared key in the backend project, redeploy, then verify resume/JD extraction and interview generation end to end.
 
 ## Current Vercel constraints
 
